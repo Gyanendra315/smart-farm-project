@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🌾 Smart Farm Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --green-dark: #1a5c2a;
+      --green: #2e7d32;
+      --green-mid: #388e3c;
+      --green-light: #a5d6a7;
+      --green-pale: #e8f5e9;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #2563eb;
+      --sky: #0ea5e9;
+      --gray-dark: #1f2937;
+      --gray: #6b7280;
+      --gray-light: #f3f4f6;
+      --white: #ffffff;
+      --card-shadow: 0 4px 20px rgba(0,0,0,0.09);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f0f7f1;
+      color: var(--gray-dark);
+      min-height: 100vh;
+    }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      position: fixed; left: 0; top: 0; bottom: 0;
+      width: 240px;
+      background: linear-gradient(180deg, #1a5c2a 0%, #134720 100%);
+      padding: 28px 0;
+      display: flex; flex-direction: column;
+      z-index: 100;
+      box-shadow: 4px 0 20px rgba(0,0,0,0.15);
+    }
+    .sidebar-logo {
+      padding: 0 24px 28px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      margin-bottom: 16px;
+    }
+    .sidebar-logo h2 { color: #fff; font-size: 1.1rem; font-weight: 700; line-height: 1.3; }
+    .sidebar-logo span { font-size: 1.6rem; }
+    .sidebar-logo p { color: #a5d6a7; font-size: 0.72rem; margin-top: 2px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 13px 24px;
+      color: rgba(255,255,255,0.75);
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 0.88rem;
+      font-weight: 500;
+      border-left: 3px solid transparent;
+    }
+    .nav-item:hover { background: rgba(255,255,255,0.08); color: #fff; }
+    .nav-item.active { background: rgba(255,255,255,0.12); color: #fff; border-left-color: #69f0ae; }
+    .nav-item .icon { font-size: 1.15rem; width: 24px; text-align: center; }
+    .sidebar-footer {
+      margin-top: auto; padding: 20px 24px;
+      border-top: 1px solid rgba(255,255,255,0.1);
+    }
+    .device-badge {
+      background: rgba(255,255,255,0.1); border-radius: 10px;
+      padding: 10px 12px; color: #a5d6a7; font-size: 0.74rem; line-height: 1.6;
+    }
+    .device-badge strong { color: #fff; display: block; font-size: 0.82rem; margin-bottom: 2px; }
+
+    /* ── Main Content ── */
+    .main {
+      margin-left: 240px;
+      min-height: 100vh;
+    }
+    .topbar {
+      background: #fff;
+      padding: 16px 32px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid #e5e7eb;
+      position: sticky; top: 0; z-index: 50;
+      box-shadow: 0 1px 8px rgba(0,0,0,0.06);
+    }
+    .topbar h1 { font-size: 1.15rem; font-weight: 700; color: var(--gray-dark); }
+    .topbar-right { display: flex; align-items: center; gap: 16px; }
+    .status-badge {
+      display: flex; align-items: center; gap: 7px;
+      background: #dcfce7; color: #166534;
+      padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 600;
+    }
+    .status-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.6;transform:scale(0.85)} }
+    .refresh-btn {
+      background: var(--green); color: #fff;
+      border: none; padding: 8px 18px; border-radius: 8px;
+      cursor: pointer; font-size: 0.82rem; font-weight: 600;
+      transition: all 0.2s; display: flex; align-items: center; gap: 6px;
+    }
+    .refresh-btn:hover { background: var(--green-dark); transform: translateY(-1px); }
+    .last-update { font-size: 0.76rem; color: var(--gray); }
+
+    /* ── Pages ── */
+    .page { display: none; padding: 28px 32px; }
+    .page.active { display: block; }
+
+    /* ── Sensor Cards ── */
+    .sensor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; margin-bottom: 28px; }
+    .sensor-card {
+      background: #fff; border-radius: var(--radius);
+      padding: 22px 20px; box-shadow: var(--card-shadow);
+      position: relative; overflow: hidden; transition: transform 0.2s;
+    }
+    .sensor-card:hover { transform: translateY(-3px); }
+    .sensor-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    }
+    .sensor-card.moisture::before { background: linear-gradient(90deg, #2196f3, #03a9f4); }
+    .sensor-card.temperature::before { background: linear-gradient(90deg, #ff5722, #ff9800); }
+    .sensor-card.humidity::before { background: linear-gradient(90deg, #9c27b0, #ce93d8); }
+    .sensor-card.water::before { background: linear-gradient(90deg, #00bcd4, #4dd0e1); }
+    .sensor-card.light::before { background: linear-gradient(90deg, #ffc107, #ffeb3b); }
+    .sensor-card.rain::before { background: linear-gradient(90deg, #607d8b, #90a4ae); }
+    .card-icon { font-size: 2rem; margin-bottom: 10px; display: block; }
+    .card-label { font-size: 0.74rem; color: var(--gray); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+    .card-value { font-size: 2.2rem; font-weight: 800; margin: 4px 0 2px; color: var(--gray-dark); line-height: 1; }
+    .card-unit { font-size: 0.85rem; color: var(--gray); }
+    .card-bar { height: 6px; background: #e5e7eb; border-radius: 3px; margin-top: 12px; overflow: hidden; }
+    .card-bar-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+
+    /* ── Status Bar ── */
+    .field-status {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 16px; margin-bottom: 28px;
+    }
+    .status-card {
+      background: #fff; border-radius: 12px; padding: 16px 20px;
+      box-shadow: var(--card-shadow); display: flex; align-items: center; gap: 14px;
+    }
+    .status-icon { font-size: 1.8rem; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
+    .status-icon.green { background: #dcfce7; }
+    .status-icon.amber { background: #fef3c7; }
+    .status-icon.red { background: #fee2e2; }
+    .status-icon.blue { background: #dbeafe; }
+    .status-text strong { display: block; font-size: 0.88rem; font-weight: 700; }
+    .status-text span { font-size: 0.78rem; color: var(--gray); }
+
+    /* ── Charts ── */
+    .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+    .chart-card {
+      background: #fff; border-radius: var(--radius); padding: 22px;
+      box-shadow: var(--card-shadow);
+    }
+    .chart-card h3 { font-size: 0.9rem; font-weight: 700; margin-bottom: 16px; color: var(--gray-dark); }
+    .chart-wrap { position: relative; height: 220px; }
+
+    /* ── Alerts Panel ── */
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .section-header h2 { font-size: 1.05rem; font-weight: 700; }
+    .alert-list { display: flex; flex-direction: column; gap: 10px; }
+    .alert-item {
+      display: flex; align-items: flex-start; gap: 14px;
+      background: #fff; border-radius: 12px; padding: 14px 18px;
+      box-shadow: var(--card-shadow); border-left: 4px solid #e5e7eb;
+    }
+    .alert-item.WARNING { border-left-color: var(--amber); }
+    .alert-item.DANGER { border-left-color: var(--red); }
+    .alert-item.INFO { border-left-color: var(--sky); }
+    .alert-item.NORMAL { border-left-color: #22c55e; }
+    .alert-icon { font-size: 1.3rem; }
+    .alert-body strong { font-size: 0.85rem; display: block; margin-bottom: 2px; }
+    .alert-body p { font-size: 0.8rem; color: var(--gray); }
+    .alert-chip { font-size: 0.68rem; padding: 2px 8px; border-radius: 10px; font-weight: 700; }
+    .chip-WARNING { background: #fef3c7; color: #92400e; }
+    .chip-DANGER { background: #fee2e2; color: #991b1b; }
+    .chip-INFO { background: #dbeafe; color: #1e40af; }
+
+    /* ── Recommendations ── */
+    .rec-list { display: flex; flex-direction: column; gap: 10px; }
+    .rec-item {
+      background: var(--green-pale); border-radius: 12px;
+      padding: 13px 18px; font-size: 0.85rem; font-weight: 500;
+      border-left: 4px solid var(--green); color: var(--gray-dark);
+    }
+
+    /* ── Pump Control ── */
+    .pump-panel {
+      background: #fff; border-radius: var(--radius); padding: 24px;
+      box-shadow: var(--card-shadow); margin-bottom: 28px;
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      flex-wrap: wrap;
+    }
+    .pump-info h3 { font-size: 1rem; font-weight: 700; }
+    .pump-info p { font-size: 0.82rem; color: var(--gray); margin-top: 4px; }
+    .pump-toggle {
+      display: flex; align-items: center; gap: 16px;
+    }
+    .toggle-switch {
+      position: relative; width: 60px; height: 30px; cursor: pointer;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; inset: 0;
+      background: #d1d5db; border-radius: 15px;
+      transition: all 0.3s;
+    }
+    .toggle-slider:before {
+      content: ''; position: absolute;
+      width: 22px; height: 22px; left: 4px; top: 4px;
+      background: #fff; border-radius: 50%; transition: all 0.3s;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+    }
+    input:checked + .toggle-slider { background: var(--green); }
+    input:checked + .toggle-slider:before { transform: translateX(30px); }
+    .pump-label { font-size: 0.85rem; font-weight: 600; }
+    .pump-status { font-size: 0.8rem; color: var(--gray); }
+
+    /* ── Blockchain Table ── */
+    .blockchain-header {
+      display: flex; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .validity-badge {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 16px; border-radius: 10px; font-size: 0.82rem; font-weight: 700;
+    }
+    .validity-badge.valid { background: #dcfce7; color: #166534; }
+    .validity-badge.invalid { background: #fee2e2; color: #991b1b; }
+    .bc-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .bc-stat {
+      background: #fff; border-radius: 12px; padding: 16px 18px;
+      box-shadow: var(--card-shadow); text-align: center;
+    }
+    .bc-stat strong { display: block; font-size: 1.6rem; font-weight: 800; color: var(--green-dark); }
+    .bc-stat span { font-size: 0.75rem; color: var(--gray); }
+    .table-wrap { background: #fff; border-radius: var(--radius); padding: 0; box-shadow: var(--card-shadow); overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    thead { background: var(--green-dark); color: #fff; }
+    th { padding: 13px 16px; text-align: left; font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    td { padding: 11px 16px; border-bottom: 1px solid #f3f4f6; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #f9fafb; }
+    .hash-cell { font-family: monospace; font-size: 0.72rem; color: #2563eb; }
+    .block-index { background: var(--green-pale); color: var(--green-dark); padding: 2px 8px; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
+    .block-type { font-size: 0.72rem; padding: 2px 8px; border-radius: 6px; font-weight: 600; }
+    .type-SENSOR { background: #dbeafe; color: #1e40af; }
+    .type-CONTROL { background: #fef3c7; color: #92400e; }
+    .type-GENESIS { background: #dcfce7; color: #166534; }
+
+    /* ── Analytics Page ── */
+    .analytics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+    .analytics-card {
+      background: #fff; border-radius: var(--radius); padding: 22px;
+      box-shadow: var(--card-shadow);
+    }
+    .analytics-card h3 { font-size: 0.9rem; font-weight: 700; margin-bottom: 16px; }
+    .stat-row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid #f3f4f6; font-size: 0.83rem; }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-row .val { font-weight: 700; color: var(--green-dark); }
+    .big-chart-wrap { height: 280px; position: relative; }
+
+    /* ── Loading ── */
+    .loading-overlay {
+      position: fixed; inset: 0; background: rgba(255,255,255,0.75);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 999; backdrop-filter: blur(4px);
+      opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    }
+    .loading-overlay.show { opacity: 1; pointer-events: all; }
+    .spinner { width: 40px; height: 40px; border: 4px solid #e5e7eb; border-top-color: var(--green); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Empty state ── */
+    .empty { text-align: center; padding: 40px; color: var(--gray); }
+    .empty span { font-size: 2.5rem; display: block; margin-bottom: 10px; }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .sidebar { width: 200px; }
+      .main { margin-left: 200px; }
+      .charts-row, .analytics-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; }
+      .page { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay" id="loader"><div class="spinner"></div></div>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <span>🌾</span>
+    <h2>SmartFarm<br>Monitor</h2>
+    <p>IoT + Blockchain System</p>
+  </div>
+  <nav>
+    <div class="nav-item active" onclick="showPage('dashboard', this)"><span class="icon">📊</span> Dashboard</div>
+    <div class="nav-item" onclick="showPage('alerts', this)"><span class="icon">🔔</span> Alerts <span id="alert-badge" style="margin-left:auto;background:#ef4444;color:#fff;border-radius:10px;padding:1px 7px;font-size:0.7rem;display:none"></span></div>
+    <div class="nav-item" onclick="showPage('blockchain', this)"><span class="icon">🔗</span> Blockchain</div>
+    <div class="nav-item" onclick="showPage('analytics', this)"><span class="icon">📈</span> Analytics</div>
+    <div class="nav-item" onclick="showPage('control', this)"><span class="icon">🎛️</span> Control Panel</div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="device-badge">
+      <strong>🖥 ESP32-FARM-01</strong>
+      Field: FIELD-001<br>
+      Status: <span style="color:#69f0ae">● Online</span>
+    </div>
+  </div>
+</aside>
+
+<!-- Main Content -->
+<main class="main">
+  <!-- Topbar -->
+  <div class="topbar">
+    <h1 id="page-title">📊 Dashboard</h1>
+    <div class="topbar-right">
+      <span class="last-update" id="last-update">Loading...</span>
+      <div class="status-badge"><span class="dot"></span> Live</div>
+      <button class="refresh-btn" onclick="refreshData()">⟳ Refresh</button>
+    </div>
+  </div>
+
+  <!-- ═══ DASHBOARD PAGE ═══ -->
+  <div class="page active" id="page-dashboard">
+    <!-- Status Cards -->
+    <div class="field-status" id="field-status"></div>
+
+    <!-- Sensor Cards -->
+    <div class="section-header"><h2>📡 Live Sensor Readings</h2></div>
+    <div class="sensor-grid" id="sensor-grid"></div>
+
+    <!-- Charts Row -->
+    <div class="charts-row">
+      <div class="chart-card">
+        <h3>🌱 Soil Moisture & Humidity (%)</h3>
+        <div class="chart-wrap"><canvas id="chart-moisture"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>🌡️ Temperature (°C)</h3>
+        <div class="chart-wrap"><canvas id="chart-temp"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Recommendations -->
+    <div class="section-header"><h2>💡 Smart Recommendations</h2></div>
+    <div class="rec-list" id="rec-list"></div>
+  </div>
+
+  <!-- ═══ ALERTS PAGE ═══ -->
+  <div class="page" id="page-alerts">
+    <div class="section-header">
+      <h2>🔔 Alerts & Notifications</h2>
+      <span id="alert-count-label" style="font-size:0.82rem;color:var(--gray)"></span>
+    </div>
+    <div class="alert-list" id="alert-list"></div>
+  </div>
+
+  <!-- ═══ BLOCKCHAIN PAGE ═══ -->
+  <div class="page" id="page-blockchain">
+    <div class="blockchain-header">
+      <h2>🔗 Blockchain Ledger</h2>
+      <div class="validity-badge valid" id="validity-badge">✅ Chain Valid</div>
+    </div>
+    <div class="bc-stats" id="bc-stats"></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Timestamp</th>
+            <th>Type</th>
+            <th>Hash (SHA-256)</th>
+            <th>Prev Hash</th>
+            <th>Nonce</th>
+          </tr>
+        </thead>
+        <tbody id="blockchain-table"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══ ANALYTICS PAGE ═══ -->
+  <div class="page" id="page-analytics">
+    <div class="section-header"><h2>📈 Field Analytics</h2></div>
+    <div class="analytics-grid" id="analytics-grid"></div>
+    <div class="charts-row">
+      <div class="chart-card" style="grid-column: 1/-1">
+        <h3>📊 Sensor Trends (Last 20 Readings)</h3>
+        <div class="big-chart-wrap"><canvas id="chart-trends"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ CONTROL PAGE ═══ -->
+  <div class="page" id="page-control">
+    <div class="section-header"><h2>🎛️ Control Panel</h2></div>
+    <div class="pump-panel">
+      <div class="pump-info">
+        <h3>💧 Irrigation Pump</h3>
+        <p>Toggle automated irrigation pump for FIELD-001</p>
+      </div>
+      <div class="pump-toggle">
+        <span class="pump-status" id="pump-status-text">Checking...</span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="pump-toggle" onchange="togglePump(this)">
+          <span class="toggle-slider"></span>
+        </label>
+        <span class="pump-label" id="pump-label">OFF</span>
+      </div>
+    </div>
+
+    <div class="chart-card" style="margin-bottom:20px">
+      <h3>📡 Device Information</h3>
+      <div id="device-info" style="font-size:0.85rem;line-height:2;color:var(--gray-dark)">Loading...</div>
+    </div>
+
+    <div class="chart-card">
+      <h3>🔗 Blockchain Integrity Check</h3>
+      <div id="integrity-check" style="padding:16px 0;font-size:0.88rem;">Running validation...</div>
+      <button class="refresh-btn" onclick="validateChain()" style="margin-top:12px;width:auto">🔒 Re-Validate Chain</button>
+    </div>
+  </div>
+</main>
+
+<script>
+  const API = "http://localhost:5000/api";
+
+  // Chart instances
+  let moistureChart, tempChart, trendsChart;
+  let historyData = [];
+
+  // ── Page Navigation ───────────────────────────────────────────────────────
+  function showPage(name, el) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('page-' + name).classList.add('active');
+    el.classList.add('active');
+    const titles = { dashboard:'📊 Dashboard', alerts:'🔔 Alerts', blockchain:'🔗 Blockchain Ledger', analytics:'📈 Analytics', control:'🎛️ Control Panel' };
+    document.getElementById('page-title').textContent = titles[name] || name;
+
+    if (name === 'blockchain') loadBlockchain();
+    if (name === 'analytics') loadAnalytics();
+    if (name === 'control') loadSystemStatus();
+  }
+
+  // ── Loader ────────────────────────────────────────────────────────────────
+  const loader = document.getElementById('loader');
+  function showLoader() { loader.classList.add('show'); }
+  function hideLoader() { loader.classList.remove('show'); }
+
+  // ── Fetch Helpers ──────────────────────────────────────────────────────────
+  async function apiFetch(path) {
+    const res = await fetch(API + path);
+    if (!res.ok) throw new Error('API error: ' + res.status);
+    return res.json();
+  }
+
+  async function apiPost(path, body) {
+    const res = await fetch(API + path, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+    return res.json();
+  }
+
+  // ── Sensor Cards ──────────────────────────────────────────────────────────
+  function renderSensorCards(s) {
+    const cards = [
+      { key: 'soil_moisture', label: 'Soil Moisture', icon: '🌱', unit: '%', cls: 'moisture', color: '#2196f3', max: 100 },
+      { key: 'temperature', label: 'Temperature', icon: '🌡️', unit: '°C', cls: 'temperature', color: '#ff5722', max: 50 },
+      { key: 'humidity', label: 'Humidity', icon: '💧', unit: '%', cls: 'humidity', color: '#9c27b0', max: 100 },
+      { key: 'water_level', label: 'Water Tank', icon: '🚰', unit: '%', cls: 'water', color: '#00bcd4', max: 100 },
+      { key: 'light_intensity', label: 'Light Intensity', icon: '☀️', unit: ' lux', cls: 'light', color: '#ffc107', max: 1200 },
+      { key: 'rain_detected', label: 'Rain Sensor', icon: '🌧️', unit: '', cls: 'rain', color: '#607d8b', max: 1 }
+    ];
+
+    document.getElementById('sensor-grid').innerHTML = cards.map(c => {
+      const raw = s[c.key];
+      const val = c.key === 'rain_detected' ? (raw ? 'YES' : 'NO') : raw;
+      const pct = c.key === 'rain_detected' ? (raw ? 100 : 0) : Math.min(100, (raw / c.max) * 100);
+      return `
+        <div class="sensor-card ${c.cls}">
+          <span class="card-icon">${c.icon}</span>
+          <div class="card-label">${c.label}</div>
+          <div class="card-value">${typeof val === 'number' ? val.toFixed(c.key==='light_intensity'?0:1) : val}</div>
+          <div class="card-unit">${c.unit}</div>
+          <div class="card-bar"><div class="card-bar-fill" style="width:${pct}%;background:${c.color}"></div></div>
+        </div>`;
+    }).join('');
+  }
+
+  // ── Status Cards ──────────────────────────────────────────────────────────
+  function renderStatusCards(analysis, data) {
+    const statusColor = { NORMAL: 'green', WARNING: 'amber', DANGER: 'red' };
+    const sc = statusColor[analysis.status] || 'green';
+    const irrColors = { High: 'red', Moderate: 'amber', Low: 'green', 'None (Rain Active)': 'blue' };
+    const ic = irrColors[analysis.irrigation_recommendation] || 'blue';
+
+    document.getElementById('field-status').innerHTML = `
+      <div class="status-card">
+        <div class="status-icon ${sc}">🌿</div>
+        <div class="status-text"><strong>Field Status</strong><span>${analysis.status}</span></div>
+      </div>
+      <div class="status-card">
+        <div class="status-icon ${sc}">❤️</div>
+        <div class="status-text"><strong>Crop Health</strong><span>${analysis.crop_health_score}/100</span></div>
+      </div>
+      <div class="status-card">
+        <div class="status-icon ${ic}">💧</div>
+        <div class="status-text"><strong>Irrigation Need</strong><span>${analysis.irrigation_recommendation}</span></div>
+      </div>
+      <div class="status-card">
+        <div class="status-icon blue">🔔</div>
+        <div class="status-text"><strong>Active Alerts</strong><span>${analysis.alert_count} alert(s)</span></div>
+      </div>
+      <div class="status-card">
+        <div class="status-icon ${data.pump_active ? 'blue' : 'green'}">⚙️</div>
+        <div class="status-text"><strong>Pump Status</strong><span>${data.pump_active ? '🟢 Running' : '⭕ Idle'}</span></div>
+      </div>`;
+  }
+
+  // ── Recommendations ───────────────────────────────────────────────────────
+  function renderRecommendations(recs) {
+    document.getElementById('rec-list').innerHTML = recs.length
+      ? recs.map(r => `<div class="rec-item">${r}</div>`).join('')
+      : '<div class="rec-item">✅ All conditions are optimal. No actions required.</div>';
+  }
+
+  // ── Alerts ────────────────────────────────────────────────────────────────
+  function renderAlerts(alerts, status) {
+    const icons = { WARNING: '⚠️', DANGER: '🚨', INFO: 'ℹ️' };
+    const el = document.getElementById('alert-list');
+    const count = document.getElementById('alert-count-label');
+    count.textContent = alerts.length + ' active alert(s)';
+
+    // Badge in nav
+    const badge = document.getElementById('alert-badge');
+    if (alerts.length > 0) {
+      badge.textContent = alerts.length;
+      badge.style.display = 'inline';
+    } else {
+      badge.style.display = 'none';
+    }
+
+    if (!alerts.length) {
+      el.innerHTML = `<div class="alert-item NORMAL"><span class="alert-icon">✅</span><div class="alert-body"><strong>No Active Alerts</strong><p>All sensor readings are within safe thresholds. Farm conditions are optimal.</p></div></div>`;
+      return;
+    }
+    el.innerHTML = alerts.map(a => `
+      <div class="alert-item ${a.type}">
+        <span class="alert-icon">${icons[a.type] || 'ℹ️'}</span>
+        <div class="alert-body">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+            <strong>${a.sensor}</strong>
+            <span class="alert-chip chip-${a.type}">${a.type}</span>
+          </div>
+          <p>${a.message}</p>
+        </div>
+      </div>`).join('');
+  }
+
+  // ── Dashboard Charts ──────────────────────────────────────────────────────
+  function initCharts() {
+    const labels = [];
+    const moistureData = [], humidityData = [], tempData = [];
+
+    const cfg = (labels, datasets) => ({
+      type: 'line',
+      data: { labels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { font: { size: 10 } }, grid: { color: '#f3f4f6' } },
+          y: { ticks: { font: { size: 10 } }, grid: { color: '#f3f4f6' } }
+        },
+        elements: { point: { radius: 3 }, line: { tension: 0.4 } }
+      }
+    });
+
+    moistureChart = new Chart(document.getElementById('chart-moisture'), cfg(labels, [
+      { label: 'Soil Moisture %', data: moistureData, borderColor: '#2196f3', backgroundColor: 'rgba(33,150,243,0.1)', fill: true },
+      { label: 'Humidity %', data: humidityData, borderColor: '#9c27b0', backgroundColor: 'rgba(156,39,176,0.05)', fill: true }
+    ]));
+
+    tempChart = new Chart(document.getElementById('chart-temp'), cfg(labels.slice(), [
+      { label: 'Temperature °C', data: tempData, borderColor: '#ff5722', backgroundColor: 'rgba(255,87,34,0.1)', fill: true }
+    ]));
+  }
+
+  function updateCharts(history) {
+    const recent = history.slice(0, 12).reverse();
+    const labels = recent.map(h => {
+      const d = new Date(h.data.timestamp_iso);
+      return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    });
+    const moisture = recent.map(h => h.data.soil_moisture);
+    const humidity = recent.map(h => h.data.humidity);
+    const temp = recent.map(h => h.data.temperature);
+
+    moistureChart.data.labels = labels;
+    moistureChart.data.datasets[0].data = moisture;
+    moistureChart.data.datasets[1].data = humidity;
+    moistureChart.update();
+
+    tempChart.data.labels = labels;
+    tempChart.data.datasets[0].data = temp;
+    tempChart.update();
+  }
+
+  // ── Blockchain Table ──────────────────────────────────────────────────────
+  async function loadBlockchain() {
+    showLoader();
+    try {
+      const res = await apiFetch('/blockchain/chain');
+      const badge = document.getElementById('validity-badge');
+      if (res.is_valid) {
+        badge.className = 'validity-badge valid';
+        badge.textContent = '✅ Chain Valid & Secure';
+      } else {
+        badge.className = 'validity-badge invalid';
+        badge.textContent = '❌ Chain Compromised!';
+      }
+
+      const stats = [
+        { label: 'Total Blocks', val: res.chain_length },
+        { label: 'Sensor Readings', val: res.chain.filter(b => b.data.type === 'SENSOR_READING').length },
+        { label: 'Control Events', val: res.chain.filter(b => b.data.type === 'CONTROL_EVENT').length },
+        { label: 'Difficulty', val: '2 (PoW)' }
+      ];
+      document.getElementById('bc-stats').innerHTML = stats.map(s =>
+        `<div class="bc-stat"><strong>${s.val}</strong><span>${s.label}</span></div>`
+      ).join('');
+
+      const tbody = document.getElementById('blockchain-table');
+      const chain = [...res.chain].reverse();
+      tbody.innerHTML = chain.map(b => {
+        const type = b.data.type || 'UNKNOWN';
+        const typeClass = `type-${type.split('_')[0]}`;
+        return `<tr>
+          <td><span class="block-index">#${b.index}</span></td>
+          <td style="font-size:0.76rem">${b.timestamp_readable}</td>
+          <td><span class="block-type ${typeClass}">${type.replace('_', ' ')}</span></td>
+          <td class="hash-cell">${b.hash.substring(0, 20)}...</td>
+          <td class="hash-cell">${b.previous_hash.substring(0, 20)}...</td>
+          <td style="color:var(--gray)">${b.nonce}</td>
+        </tr>`;
+      }).join('');
+    } catch(e) {
+      console.error(e);
+    }
+    hideLoader();
+  }
+
+  // ── Analytics ─────────────────────────────────────────────────────────────
+  async function loadAnalytics() {
+    showLoader();
+    try {
+      const [stats, hist] = await Promise.all([apiFetch('/blockchain/stats'), apiFetch('/sensor/history?limit=20')]);
+      const s = stats.statistics;
+      if (!s || !s.total_readings) {
+        document.getElementById('analytics-grid').innerHTML = '<div class="empty"><span>📊</span>Not enough data yet.</div>';
+        hideLoader(); return;
+      }
+
+      const sensors = [
+        { key: 'soil_moisture', label: '🌱 Soil Moisture', unit: '%' },
+        { key: 'temperature', label: '🌡️ Temperature', unit: '°C' },
+        { key: 'humidity', label: '💧 Humidity', unit: '%' },
+        { key: 'water_level', label: '🚰 Water Level', unit: '%' }
+      ];
+
+      document.getElementById('analytics-grid').innerHTML = sensors.map(sensor => {
+        const d = s[sensor.key] || {};
+        return `<div class="analytics-card">
+          <h3>${sensor.label}</h3>
+          <div class="stat-row"><span>Minimum</span><span class="val">${d.min}${sensor.unit}</span></div>
+          <div class="stat-row"><span>Maximum</span><span class="val">${d.max}${sensor.unit}</span></div>
+          <div class="stat-row"><span>Average</span><span class="val">${d.avg}${sensor.unit}</span></div>
+          <div class="stat-row"><span>Total Readings</span><span class="val">${s.total_readings}</span></div>
+        </div>`;
+      }).join('');
+
+      // Trends chart
+      const readings = hist.history.slice().reverse();
+      const labels = readings.map((h, i) => `R${i+1}`);
+
+      if (trendsChart) trendsChart.destroy();
+      trendsChart = new Chart(document.getElementById('chart-trends'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Soil Moisture %', data: readings.map(r => r.data.soil_moisture), borderColor: '#2196f3', tension: 0.4, fill: false, pointRadius: 2 },
+            { label: 'Temperature °C', data: readings.map(r => r.data.temperature), borderColor: '#ff5722', tension: 0.4, fill: false, pointRadius: 2 },
+            { label: 'Humidity %', data: readings.map(r => r.data.humidity), borderColor: '#9c27b0', tension: 0.4, fill: false, pointRadius: 2 },
+            { label: 'Water Level %', data: readings.map(r => r.data.water_level), borderColor: '#00bcd4', tension: 0.4, fill: false, pointRadius: 2 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: { x: { grid: { color: '#f3f4f6' } }, y: { grid: { color: '#f3f4f6' } } }
+        }
+      });
+    } catch(e) { console.error(e); }
+    hideLoader();
+  }
+
+  // ── Pump Control ──────────────────────────────────────────────────────────
+  async function togglePump(cb) {
+    showLoader();
+    try {
+      const res = await apiPost('/pump/control', { state: cb.checked });
+      document.getElementById('pump-label').textContent = res.pump_active ? 'ON' : 'OFF';
+      document.getElementById('pump-status-text').textContent = res.message;
+    } catch(e) {
+      cb.checked = !cb.checked;
+      alert('Failed to control pump. Is the backend running?');
+    }
+    hideLoader();
+  }
+
+  // ── System Status ─────────────────────────────────────────────────────────
+  async function loadSystemStatus() {
+    try {
+      const res = await apiFetch('/system/status');
+      document.getElementById('pump-toggle').checked = res.pump_active;
+      document.getElementById('pump-label').textContent = res.pump_active ? 'ON' : 'OFF';
+      document.getElementById('pump-status-text').textContent = res.pump_active ? '🟢 Pump Running' : '⭕ Pump Idle';
+      document.getElementById('device-info').innerHTML = `
+        <div class="stat-row"><span>System</span><span class="val">${res.system}</span></div>
+        <div class="stat-row"><span>Version</span><span class="val">${res.version}</span></div>
+        <div class="stat-row"><span>Device ID</span><span class="val">${res.device_id}</span></div>
+        <div class="stat-row"><span>Field ID</span><span class="val">${res.field_id}</span></div>
+        <div class="stat-row"><span>Total Blocks</span><span class="val">${res.total_blocks}</span></div>
+        <div class="stat-row"><span>Uptime</span><span class="val" style="color:green">${res.uptime}</span></div>`;
+    } catch(e) {}
+  }
+
+  async function validateChain() {
+    showLoader();
+    try {
+      const res = await apiFetch('/blockchain/validate');
+      document.getElementById('integrity-check').innerHTML = `
+        <div style="padding:14px;border-radius:10px;background:${res.is_valid?'#dcfce7':'#fee2e2'};color:${res.is_valid?'#166534':'#991b1b'}">
+          <strong>${res.is_valid ? '✅ Blockchain Integrity Verified' : '❌ Integrity Check Failed'}</strong>
+          <p style="margin-top:6px;font-size:0.82rem">${res.message}</p>
+          <p style="margin-top:4px;font-size:0.78rem;opacity:0.8">Blocks scanned: ${res.blocks}</p>
+        </div>`;
+    } catch(e) {}
+    hideLoader();
+  }
+
+  // ── Main Refresh ──────────────────────────────────────────────────────────
+  async function refreshData() {
+    showLoader();
+    try {
+      const [latest, history] = await Promise.all([
+        apiFetch('/sensor/latest'),
+        apiFetch('/sensor/history?limit=15')
+      ]);
+
+      const s = latest.sensor_data;
+      const a = latest.analysis;
+
+      renderSensorCards(s);
+      renderStatusCards(a, s);
+      renderRecommendations(a.recommendations);
+      renderAlerts(a.alerts, a.status);
+      updateCharts(history.history);
+
+      document.getElementById('last-update').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+    } catch(e) {
+      document.getElementById('last-update').textContent = '⚠ Backend offline — run app.py';
+      console.error('API Error:', e);
+    }
+    hideLoader();
+  }
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+  initCharts();
+  refreshData();
+  // Auto-refresh every 15 seconds
+  setInterval(refreshData, 15000);
+</script>
+</body>
+</html>
